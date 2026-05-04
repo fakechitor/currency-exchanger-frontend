@@ -1,0 +1,55 @@
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Roboto+Mono:wght@500&display=swap');
+
+:root {
+  --bg: #eaf0f8;
+  --panel: #fdfefe;
+  --surface: #ffffff;
+  --surface-muted: #f4f8fd;
+  --border: #d8e1ee;
+  --text-primary: #162033;
+  --text-secondary: #53617a;
+  --shadow-lg: 0 26px 55px rgba(31, 56, 99, 0.16);
+  --sans: 'Manrope', 'Trebuchet MS', sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font: 16px/1.45 var(--sans);
+  color: var(--text-primary);
+  background:
+    radial-gradient(circle at 0% 10%, rgba(31, 92, 228, 0.2), transparent 35%),
+    radial-gradient(circle at 100% 0%, rgba(0, 162, 165, 0.2), transparent 40%),
+    var(--bg);
+}
+
+#root {
+  min-height: 100vh;
+}
+
+h1,
+h2,
+h3 {
+  margin: 0;
+  color: var(--text-primary);
+}
+
+h1 {
+  font-size: clamp(28px, 3vw, 42px);
+  line-height: 1.1;
+}
+
+h2 {
+  font-size: clamp(22px, 2.2vw, 30px);
+  line-height: 1.2;
+}
+
+code {
+  font-family: 'Roboto Mono', monospace;
+}
