@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import './App.css'
-import { Header } from './components/layout/Header'
-import { ConverterCard } from './components/converter/ConverterCard'
-import { MarketSection } from './components/sections/MarketSection'
-import { PairsSection } from './components/sections/PairsSection'
-import { ReportsSection } from './components/sections/ReportsSection'
-import { AdminPanel } from './components/admin/AdminPanel'
-import { LoginPage } from './components/auth/LoginPage'
+import { Header } from './components/layout/Header.jsx'
+import { ConverterCard } from './components/converter/ConverterCard.jsx'
+import { MarketSection } from './components/sections/MarketSection.jsx'
+import { PairsSection } from './components/sections/PairsSection.jsx'
+import { ReportsSection } from './components/sections/ReportsSection.jsx'
+import { AdminPanel } from './components/admin/AdminPanel.jsx'
+import { LoginPage } from './components/auth/LoginPage.jsx'
 
 const operatorNavItems = [
   { id: 'exchange', label: 'Операция' },

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { supportedCurrencies } from '../../data/mockData'
+import { supportedCurrencies } from '../../data/mockData.js'
 
 const initialOperators = [
   {

@@ -1,4 +1,4 @@
-import { operationRows, reportSummary } from '../../data/mockData'
+import { operationRows, reportSummary } from '../../data/mockData.js'
 
 export function ReportsSection() {
   return (

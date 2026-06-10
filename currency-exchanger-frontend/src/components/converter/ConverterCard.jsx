@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { clients, supportedCurrencies } from '../../data/mockData'
+import { clients, supportedCurrencies } from '../../data/mockData.js'
 
 const DAILY_LIMIT = 1000
 

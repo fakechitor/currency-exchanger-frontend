@@ -1,4 +1,4 @@
-import { rateHistory, supportedCurrencies } from '../../data/mockData'
+import { rateHistory, supportedCurrencies } from '../../data/mockData.js'
 
 export function MarketSection() {
   return (

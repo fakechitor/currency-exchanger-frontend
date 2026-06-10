@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { clients as initialClients, operationRows } from '../../data/mockData'
+import { clients as initialClients, operationRows } from '../../data/mockData.js'
 
 const searchOptions = [
   { value: 'id', label: 'По ID' },
