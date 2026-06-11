@@ -11,7 +11,10 @@ import com.fakechitor.currencyexchangerbackend.repository.ClientRepository;
 import com.fakechitor.currencyexchangerbackend.repository.CurrencyRepository;
 import com.fakechitor.currencyexchangerbackend.repository.OperationRepository;
 import com.fakechitor.currencyexchangerbackend.repository.UserRepository;
+import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -21,6 +24,7 @@ import org.springframework.web.server.ResponseStatusException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Service
@@ -43,6 +47,14 @@ public class OperationService {
         String login = SecurityContextHolder.getContext().getAuthentication().getName();
         User operator = userRepository.findByLogin(login)
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Operator not found"));
+
+        LocalDateTime startOfDay = LocalDateTime.now().toLocalDate().atStartOfDay();
+        BigDecimal dailyTotal = operationRepository.sumAmountByClientToday(
+                request.getClientId(), startOfDay, startOfDay.plusDays(1));
+        if (dailyTotal.add(request.getAmount()).compareTo(BigDecimal.valueOf(1000)) > 0) {
+            throw new ResponseStatusException(HttpStatus.UNPROCESSABLE_ENTITY,
+                    "Дневной лимит 1000 единиц для клиента превышен");
+        }
 
         OperationType type = OperationType.valueOf(request.getType().toUpperCase());
         BigDecimal rate = type == OperationType.BUY ? currency.getBuyRate() : currency.getSellRate();
@@ -71,7 +83,17 @@ public class OperationService {
                 ? currencyCode.toUpperCase()
                 : null;
 
-        return operationRepository.findWithFilters(clientId, operationType, code, dateFrom, dateTo)
+        Specification<Operation> spec = (root, query, cb) -> {
+            List<Predicate> predicates = new ArrayList<>();
+            if (clientId != null) predicates.add(cb.equal(root.get("client").get("id"), clientId));
+            if (operationType != null) predicates.add(cb.equal(root.get("type"), operationType));
+            if (code != null) predicates.add(cb.equal(root.get("currency").get("code"), code));
+            if (dateFrom != null) predicates.add(cb.greaterThanOrEqualTo(root.get("dateTime"), dateFrom));
+            if (dateTo != null) predicates.add(cb.lessThanOrEqualTo(root.get("dateTime"), dateTo));
+            return cb.and(predicates.toArray(new Predicate[0]));
+        };
+
+        return operationRepository.findAll(spec, Sort.by(Sort.Direction.DESC, "dateTime"))
                 .stream()
                 .map(OperationResponse::new)
                 .toList();
