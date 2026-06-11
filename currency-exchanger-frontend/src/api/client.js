@@ -35,6 +35,32 @@ export async function apiFetch(path, options = {}) {
   return text ? JSON.parse(text) : null
 }
 
+export async function getCurrencies() {
+  return apiFetch('/currencies')
+}
+
+export async function createCurrency(code, name) {
+  return apiFetch('/currencies', {
+    method: 'POST',
+    body: JSON.stringify({ code, name }),
+  })
+}
+
+export async function deleteCurrency(code) {
+  return apiFetch(`/currencies/${code}`, { method: 'DELETE' })
+}
+
+export async function updateRates(code, buyRate, sellRate) {
+  return apiFetch(`/currencies/${code}/rates`, {
+    method: 'PATCH',
+    body: JSON.stringify({ buyRate, sellRate }),
+  })
+}
+
+export async function getRateHistory(code) {
+  return apiFetch(`/currencies/${code}/rates/history`)
+}
+
 export async function login(loginValue, password) {
   const data = await apiFetch('/auth/login', {
     method: 'POST',

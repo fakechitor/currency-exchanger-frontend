@@ -1,5 +1,6 @@
-import { useMemo, useState } from 'react'
-import { clients, supportedCurrencies } from '../../data/mockData.js'
+import { useEffect, useMemo, useState } from 'react'
+import { clients } from '../../data/mockData.js'
+import { getCurrencies } from '../../api/client.js'
 
 const DAILY_LIMIT = 1000
 
@@ -12,11 +13,19 @@ function toCurrencyOption(currency) {
 }
 
 export function ConverterCard() {
+  const [currencies, setCurrencies] = useState([])
   const [operationType, setOperationType] = useState('sell')
   const [clientSearch, setClientSearch] = useState(toClientOption(clients[0]))
-  const [currencySearch, setCurrencySearch] = useState(toCurrencyOption(supportedCurrencies[0]))
+  const [currencySearch, setCurrencySearch] = useState('')
   const [amount, setAmount] = useState('500')
   const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false)
+
+  useEffect(() => {
+    getCurrencies().then((data) => {
+      setCurrencies(data)
+      if (data.length > 0) setCurrencySearch(toCurrencyOption(data[0]))
+    }).catch(() => {})
+  }, [])
 
   const selectedClient = useMemo(() => {
     const query = clientSearch.trim().toLowerCase()
@@ -30,15 +39,15 @@ export function ConverterCard() {
   const selectedCurrency = useMemo(() => {
     const query = currencySearch.trim().toLowerCase()
     return (
-      supportedCurrencies.find((currency) => toCurrencyOption(currency).toLowerCase() === query) ||
-      supportedCurrencies.find((currency) => currency.code.toLowerCase() === query) ||
-      supportedCurrencies.find((currency) => currency.name.toLowerCase() === query)
+      currencies.find((currency) => toCurrencyOption(currency).toLowerCase() === query) ||
+      currencies.find((currency) => currency.code.toLowerCase() === query) ||
+      currencies.find((currency) => currency.name.toLowerCase() === query)
     )
-  }, [currencySearch])
+  }, [currencySearch, currencies])
 
   const rate = useMemo(() => {
     if (!selectedCurrency) return 0
-    return operationType === 'buy' ? selectedCurrency.buyRate : selectedCurrency.sellRate
+    return Number(operationType === 'buy' ? selectedCurrency.buyRate : selectedCurrency.sellRate)
   }, [operationType, selectedCurrency])
 
   const parsedAmount = useMemo(() => Number.parseFloat(amount.replace(',', '.')), [amount])
@@ -132,7 +141,7 @@ export function ConverterCard() {
             )}
           </div>
           <datalist id="currencyOptions">
-            {supportedCurrencies.map((currency) => (
+            {currencies.map((currency) => (
               <option key={currency.code} value={toCurrencyOption(currency)} />
             ))}
           </datalist>
@@ -182,24 +191,12 @@ export function ConverterCard() {
           <div className="modal" role="dialog" aria-modal="true" aria-label="Результат операции" onClick={(event) => event.stopPropagation()}>
             <h3>Операция выполнена</h3>
             <div className="client-details">
-              <p>
-                <strong>Тип операции:</strong> {operationLabel}
-              </p>
-              <p>
-                <strong>Клиент:</strong> {selectedClient?.fullName ?? 'Не найден'}
-              </p>
-              <p>
-                <strong>Валюта:</strong> {selectedCurrencyCode}
-              </p>
-              <p>
-                <strong>Сумма:</strong> {parsedAmount || 0}
-              </p>
-              <p>
-                <strong>Курс:</strong> {rate.toFixed(2)} ₽
-              </p>
-              <p>
-                <strong>Итог операции:</strong> {totalRub.toLocaleString('ru-RU')} ₽
-              </p>
+              <p><strong>Тип операции:</strong> {operationLabel}</p>
+              <p><strong>Клиент:</strong> {selectedClient?.fullName ?? 'Не найден'}</p>
+              <p><strong>Валюта:</strong> {selectedCurrencyCode}</p>
+              <p><strong>Сумма:</strong> {parsedAmount || 0}</p>
+              <p><strong>Курс:</strong> {rate.toFixed(2)} ₽</p>
+              <p><strong>Итог операции:</strong> {totalRub.toLocaleString('ru-RU')} ₽</p>
             </div>
             <div className="modal-actions">
               <button type="button" className="button button--primary" onClick={handleDownloadReceipt}>

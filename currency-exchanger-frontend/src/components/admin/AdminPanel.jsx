@@ -1,5 +1,5 @@
-import { useMemo, useState } from 'react'
-import { supportedCurrencies } from '../../data/mockData.js'
+import { useEffect, useMemo, useState } from 'react'
+import { createCurrency, deleteCurrency, getCurrencies, getRateHistory, updateRates } from '../../api/client.js'
 
 const initialOperators = [
   {
@@ -20,53 +20,74 @@ const initialOperators = [
   },
 ]
 
+function formatDateTime(iso) {
+  if (!iso) return ''
+  return new Date(iso).toLocaleString('ru-RU')
+}
+
 export function AdminPanel({ activeTab = 'currencies' }) {
-  const [currencies, setCurrencies] = useState(
-    supportedCurrencies.map((currency) => ({
-      code: currency.code,
-      name: currency.name,
-      buyRate: currency.buyRate,
-      sellRate: currency.sellRate,
-      updatedAt: currency.updatedAt,
-    })),
-  )
+  const [currencies, setCurrencies] = useState([])
+  const [loadingCurrencies, setLoadingCurrencies] = useState(false)
+  const [currencyError, setCurrencyError] = useState('')
+
   const [operators, setOperators] = useState(initialOperators)
   const [currencyDraft, setCurrencyDraft] = useState({ code: '', name: '' })
-  const [operatorDraft, setOperatorDraft] = useState({
-    name: '',
-    login: '',
-    email: '',
-    password: '',
-    role: 'Оператор',
-  })
+  const [operatorDraft, setOperatorDraft] = useState({ name: '', login: '', email: '', password: '', role: 'Оператор' })
   const [rateEditCurrency, setRateEditCurrency] = useState(null)
   const [rateEditDraft, setRateEditDraft] = useState({ buyRate: '', sellRate: '' })
   const [apiStatus, setApiStatus] = useState('')
+  const [rateSaving, setRateSaving] = useState(false)
   const [operatorSearchBy, setOperatorSearchBy] = useState('name')
   const [operatorSearchValue, setOperatorSearchValue] = useState('')
   const [isOperatorModalOpen, setIsOperatorModalOpen] = useState(false)
   const [visiblePasswords, setVisiblePasswords] = useState({})
+
+  useEffect(() => {
+    if (activeTab === 'currencies' || activeTab === 'rates') {
+      loadCurrencies()
+    }
+  }, [activeTab])
+
+  async function loadCurrencies() {
+    setLoadingCurrencies(true)
+    setCurrencyError('')
+    try {
+      const data = await getCurrencies()
+      setCurrencies(data)
+    } catch {
+      setCurrencyError('Не удалось загрузить валюты')
+    } finally {
+      setLoadingCurrencies(false)
+    }
+  }
 
   const currenciesSorted = useMemo(
     () => [...currencies].sort((a, b) => a.code.localeCompare(b.code)),
     [currencies],
   )
 
-  const handleAddCurrency = (event) => {
+  const handleAddCurrency = async (event) => {
     event.preventDefault()
     const code = currencyDraft.code.trim().toUpperCase()
     const name = currencyDraft.name.trim()
-
     if (!code || !name) return
-    if (currencies.some((currency) => currency.code === code)) return
 
-    const now = new Date().toLocaleString('ru-RU')
-    setCurrencies((prev) => [...prev, { code, name, buyRate: 0, sellRate: 0, updatedAt: now }])
-    setCurrencyDraft({ code: '', name: '' })
+    try {
+      const created = await createCurrency(code, name)
+      setCurrencies((prev) => [...prev, created])
+      setCurrencyDraft({ code: '', name: '' })
+    } catch {
+      setCurrencyError('Не удалось добавить валюту')
+    }
   }
 
-  const handleDeleteCurrency = (code) => {
-    setCurrencies((prev) => prev.filter((currency) => currency.code !== code))
+  const handleDeleteCurrency = async (code) => {
+    try {
+      await deleteCurrency(code)
+      setCurrencies((prev) => prev.filter((c) => c.code !== code))
+    } catch {
+      setCurrencyError('Не удалось удалить валюту')
+    }
   }
 
   const filteredOperators = useMemo(() => {
@@ -77,31 +98,27 @@ export function AdminPanel({ activeTab = 'currencies' }) {
 
   const handleAddOperator = (event) => {
     event.preventDefault()
-
-    const nextOperatorId = `OP-${operators.length + 1}`
     const normalized = {
-      id: nextOperatorId,
+      id: `OP-${operators.length + 1}`,
       name: operatorDraft.name.trim(),
       login: operatorDraft.login.trim(),
       email: operatorDraft.email.trim(),
       password: operatorDraft.password,
       role: operatorDraft.role,
     }
-
     if (!normalized.name || !normalized.login || !normalized.email || !normalized.password) return
-    if (operators.some((operator) => operator.login === normalized.login)) return
-
+    if (operators.some((o) => o.login === normalized.login)) return
     setOperators((prev) => [normalized, ...prev])
     setOperatorDraft({ name: '', login: '', email: '', password: '', role: 'Оператор' })
     setIsOperatorModalOpen(false)
   }
 
   const handleRoleChange = (id, role) => {
-    setOperators((prev) => prev.map((operator) => (operator.id === id ? { ...operator, role } : operator)))
+    setOperators((prev) => prev.map((o) => (o.id === id ? { ...o, role } : o)))
   }
 
   const handleDeleteOperator = (id) => {
-    setOperators((prev) => prev.filter((operator) => operator.id !== id))
+    setOperators((prev) => prev.filter((o) => o.id !== id))
   }
 
   const togglePasswordVisibility = (id) => {
@@ -110,10 +127,7 @@ export function AdminPanel({ activeTab = 'currencies' }) {
 
   const openRateEditor = (currency) => {
     setRateEditCurrency(currency)
-    setRateEditDraft({
-      buyRate: String(currency.buyRate),
-      sellRate: String(currency.sellRate),
-    })
+    setRateEditDraft({ buyRate: String(currency.buyRate), sellRate: String(currency.sellRate) })
     setApiStatus('')
   }
 
@@ -122,40 +136,39 @@ export function AdminPanel({ activeTab = 'currencies' }) {
     setApiStatus('')
   }
 
-  const saveRateEditor = () => {
+  const saveRateEditor = async () => {
     if (!rateEditCurrency) return
-
     const buyRate = Number.parseFloat(rateEditDraft.buyRate)
     const sellRate = Number.parseFloat(rateEditDraft.sellRate)
     if (!Number.isFinite(buyRate) || !Number.isFinite(sellRate)) return
 
-    const now = new Date().toLocaleString('ru-RU')
-    setCurrencies((prev) =>
-      prev.map((currency) =>
-        currency.code === rateEditCurrency.code ? { ...currency, buyRate, sellRate, updatedAt: now } : currency,
-      ),
-    )
-    closeRateEditor()
+    setRateSaving(true)
+    try {
+      const updated = await updateRates(rateEditCurrency.code, buyRate, sellRate)
+      setCurrencies((prev) => prev.map((c) => (c.code === updated.code ? updated : c)))
+      closeRateEditor()
+    } catch {
+      setApiStatus('Не удалось сохранить курс.')
+    } finally {
+      setRateSaving(false)
+    }
   }
 
   const loadRatesFromApi = async () => {
     if (!rateEditCurrency) return
     setApiStatus('Загрузка значений...')
-
     try {
       const response = await fetch('https://open.er-api.com/v6/latest/USD')
-      if (!response.ok) throw new Error('Ошибка загрузки')
+      if (!response.ok) throw new Error()
       const data = await response.json()
       const rub = data?.rates?.RUB
       const current = data?.rates?.[rateEditCurrency.code]
-
-      if (!rub || !current) throw new Error('Нет нужной валюты в ответе API')
-
+      if (!rub || !current) throw new Error()
       const midRate = rateEditCurrency.code === 'USD' ? rub : rub / current
-      const buyRate = (midRate * 0.995).toFixed(2)
-      const sellRate = (midRate * 1.005).toFixed(2)
-
-      setRateEditDraft({ buyRate, sellRate })
+      setRateEditDraft({
+        buyRate: (midRate * 0.995).toFixed(2),
+        sellRate: (midRate * 1.005).toFixed(2),
+      })
       setApiStatus('Значения получены из API. Проверьте и сохраните.')
     } catch {
       setApiStatus('Не удалось получить курс с API.')
@@ -168,6 +181,8 @@ export function AdminPanel({ activeTab = 'currencies' }) {
         <h2>Админ панель</h2>
         <p>Управление валютами, курсами и учетными записями операторов.</p>
       </div>
+
+      {currencyError && <p className="status status--danger">{currencyError}</p>}
 
       {activeTab === 'currencies' && (
         <div className="admin-content">
@@ -184,9 +199,7 @@ export function AdminPanel({ activeTab = 'currencies' }) {
               value={currencyDraft.name}
               onChange={(event) => setCurrencyDraft((prev) => ({ ...prev, name: event.target.value }))}
             />
-            <button type="submit" className="button button--primary">
-              Добавить валюту
-            </button>
+            <button type="submit" className="button button--primary">Добавить валюту</button>
           </form>
 
           <div className="table-wrap">
@@ -199,17 +212,21 @@ export function AdminPanel({ activeTab = 'currencies' }) {
                 </tr>
               </thead>
               <tbody>
-                {currenciesSorted.map((currency) => (
-                  <tr key={currency.code}>
-                    <td>{currency.code}</td>
-                    <td>{currency.name}</td>
-                    <td>
-                      <button type="button" className="button button--ghost" onClick={() => handleDeleteCurrency(currency.code)}>
-                        Удалить
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {loadingCurrencies ? (
+                  <tr><td colSpan={3}>Загрузка...</td></tr>
+                ) : (
+                  currenciesSorted.map((currency) => (
+                    <tr key={currency.code}>
+                      <td>{currency.code}</td>
+                      <td>{currency.name}</td>
+                      <td>
+                        <button type="button" className="button button--ghost" onClick={() => handleDeleteCurrency(currency.code)}>
+                          Удалить
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -230,21 +247,23 @@ export function AdminPanel({ activeTab = 'currencies' }) {
                 </tr>
               </thead>
               <tbody>
-                {currenciesSorted.map((currency) => (
-                  <tr key={currency.code}>
-                    <td>
-                      {currency.code} — {currency.name}
-                    </td>
-                    <td>{currency.buyRate.toFixed(2)}</td>
-                    <td>{currency.sellRate.toFixed(2)}</td>
-                    <td>{currency.updatedAt}</td>
-                    <td>
-                      <button type="button" className="button button--primary" onClick={() => openRateEditor(currency)}>
-                        Изменить
-                      </button>
-                    </td>
-                  </tr>
-                ))}
+                {loadingCurrencies ? (
+                  <tr><td colSpan={5}>Загрузка...</td></tr>
+                ) : (
+                  currenciesSorted.map((currency) => (
+                    <tr key={currency.code}>
+                      <td>{currency.code} — {currency.name}</td>
+                      <td>{Number(currency.buyRate).toFixed(2)}</td>
+                      <td>{Number(currency.sellRate).toFixed(2)}</td>
+                      <td>{formatDateTime(currency.updatedAt)}</td>
+                      <td>
+                        <button type="button" className="button button--primary" onClick={() => openRateEditor(currency)}>
+                          Изменить
+                        </button>
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
@@ -318,9 +337,7 @@ export function AdminPanel({ activeTab = 'currencies' }) {
                   </tr>
                 ))}
                 {filteredOperators.length === 0 && (
-                  <tr>
-                    <td colSpan={7}>Операторы по текущему запросу не найдены.</td>
-                  </tr>
+                  <tr><td colSpan={7}>Операторы по текущему запросу не найдены.</td></tr>
                 )}
               </tbody>
             </table>
@@ -343,7 +360,6 @@ export function AdminPanel({ activeTab = 'currencies' }) {
                   onChange={(event) => setRateEditDraft((prev) => ({ ...prev, buyRate: event.target.value }))}
                 />
               </div>
-
               <div className="field">
                 <label htmlFor="edit-sell-rate">Продажа</label>
                 <input
@@ -354,15 +370,13 @@ export function AdminPanel({ activeTab = 'currencies' }) {
                   onChange={(event) => setRateEditDraft((prev) => ({ ...prev, sellRate: event.target.value }))}
                 />
               </div>
-
               {apiStatus && <p className="admin-note">{apiStatus}</p>}
-
               <div className="modal-actions">
                 <button type="button" className="button button--ghost" onClick={loadRatesFromApi}>
                   Подгрузить с API
                 </button>
-                <button type="button" className="button button--primary" onClick={saveRateEditor}>
-                  Сохранить
+                <button type="button" className="button button--primary" disabled={rateSaving} onClick={saveRateEditor}>
+                  {rateSaving ? 'Сохранение...' : 'Сохранить'}
                 </button>
                 <button type="button" className="button button--ghost" onClick={closeRateEditor}>
                   Закрыть
@@ -380,61 +394,30 @@ export function AdminPanel({ activeTab = 'currencies' }) {
             <form className="modal-form" onSubmit={handleAddOperator}>
               <div className="field">
                 <label htmlFor="new-operator-name">ФИО</label>
-                <input
-                  id="new-operator-name"
-                  value={operatorDraft.name}
-                  onChange={(event) => setOperatorDraft((prev) => ({ ...prev, name: event.target.value }))}
-                />
+                <input id="new-operator-name" value={operatorDraft.name} onChange={(event) => setOperatorDraft((prev) => ({ ...prev, name: event.target.value }))} />
               </div>
-
               <div className="field">
                 <label htmlFor="new-operator-login">Логин</label>
-                <input
-                  id="new-operator-login"
-                  value={operatorDraft.login}
-                  onChange={(event) => setOperatorDraft((prev) => ({ ...prev, login: event.target.value }))}
-                />
+                <input id="new-operator-login" value={operatorDraft.login} onChange={(event) => setOperatorDraft((prev) => ({ ...prev, login: event.target.value }))} />
               </div>
-
               <div className="field">
                 <label htmlFor="new-operator-email">Email</label>
-                <input
-                  id="new-operator-email"
-                  type="email"
-                  value={operatorDraft.email}
-                  onChange={(event) => setOperatorDraft((prev) => ({ ...prev, email: event.target.value }))}
-                />
+                <input id="new-operator-email" type="email" value={operatorDraft.email} onChange={(event) => setOperatorDraft((prev) => ({ ...prev, email: event.target.value }))} />
               </div>
-
               <div className="field">
                 <label htmlFor="new-operator-password">Пароль</label>
-                <input
-                  id="new-operator-password"
-                  type="text"
-                  value={operatorDraft.password}
-                  onChange={(event) => setOperatorDraft((prev) => ({ ...prev, password: event.target.value }))}
-                />
+                <input id="new-operator-password" type="text" value={operatorDraft.password} onChange={(event) => setOperatorDraft((prev) => ({ ...prev, password: event.target.value }))} />
               </div>
-
               <div className="field">
                 <label htmlFor="new-operator-role">Роль</label>
-                <select
-                  id="new-operator-role"
-                  value={operatorDraft.role}
-                  onChange={(event) => setOperatorDraft((prev) => ({ ...prev, role: event.target.value }))}
-                >
+                <select id="new-operator-role" value={operatorDraft.role} onChange={(event) => setOperatorDraft((prev) => ({ ...prev, role: event.target.value }))}>
                   <option value="Администратор">Администратор</option>
                   <option value="Оператор">Оператор</option>
                 </select>
               </div>
-
               <div className="modal-actions">
-                <button type="submit" className="button button--primary">
-                  Добавить
-                </button>
-                <button type="button" className="button button--ghost" onClick={() => setIsOperatorModalOpen(false)}>
-                  Закрыть
-                </button>
+                <button type="submit" className="button button--primary">Добавить</button>
+                <button type="button" className="button button--ghost" onClick={() => setIsOperatorModalOpen(false)}>Закрыть</button>
               </div>
             </form>
           </div>
