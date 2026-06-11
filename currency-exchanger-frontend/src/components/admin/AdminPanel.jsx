@@ -1,24 +1,14 @@
 import { useEffect, useMemo, useState } from 'react'
-import { createCurrency, deleteCurrency, getCurrencies, getRateHistory, updateRates } from '../../api/client.js'
-
-const initialOperators = [
-  {
-    id: 'OP-1',
-    name: 'Ирина Демидова',
-    login: 'idemidova',
-    email: 'idemidova@exchange.local',
-    password: 'Adm!2026#Secure',
-    role: 'Администратор',
-  },
-  {
-    id: 'OP-2',
-    name: 'Михаил Серов',
-    login: 'mserov',
-    email: 'mserov@exchange.local',
-    password: 'Oper@2026#Pass',
-    role: 'Оператор',
-  },
-]
+import {
+  createCurrency,
+  createOperator,
+  deleteCurrency,
+  deleteOperator,
+  getCurrencies,
+  getOperators,
+  updateOperatorRole,
+  updateRates,
+} from '../../api/client.js'
 
 function formatDateTime(iso) {
   if (!iso) return ''
@@ -30,9 +20,11 @@ export function AdminPanel({ activeTab = 'currencies' }) {
   const [loadingCurrencies, setLoadingCurrencies] = useState(false)
   const [currencyError, setCurrencyError] = useState('')
 
-  const [operators, setOperators] = useState(initialOperators)
+  const [operators, setOperators] = useState([])
+  const [loadingOperators, setLoadingOperators] = useState(false)
+  const [operatorError, setOperatorError] = useState('')
   const [currencyDraft, setCurrencyDraft] = useState({ code: '', name: '' })
-  const [operatorDraft, setOperatorDraft] = useState({ name: '', login: '', email: '', password: '', role: 'Оператор' })
+  const [operatorDraft, setOperatorDraft] = useState({ name: '', login: '', email: '', password: '', role: 'OPERATOR' })
   const [rateEditCurrency, setRateEditCurrency] = useState(null)
   const [rateEditDraft, setRateEditDraft] = useState({ buyRate: '', sellRate: '' })
   const [apiStatus, setApiStatus] = useState('')
@@ -40,11 +32,13 @@ export function AdminPanel({ activeTab = 'currencies' }) {
   const [operatorSearchBy, setOperatorSearchBy] = useState('name')
   const [operatorSearchValue, setOperatorSearchValue] = useState('')
   const [isOperatorModalOpen, setIsOperatorModalOpen] = useState(false)
-  const [visiblePasswords, setVisiblePasswords] = useState({})
 
   useEffect(() => {
     if (activeTab === 'currencies' || activeTab === 'rates') {
       loadCurrencies()
+    }
+    if (activeTab === 'operators') {
+      loadOperators()
     }
   }, [activeTab])
 
@@ -58,6 +52,19 @@ export function AdminPanel({ activeTab = 'currencies' }) {
       setCurrencyError('Не удалось загрузить валюты')
     } finally {
       setLoadingCurrencies(false)
+    }
+  }
+
+  async function loadOperators(by, search) {
+    setLoadingOperators(true)
+    setOperatorError('')
+    try {
+      const data = await getOperators(by, search)
+      setOperators(data)
+    } catch {
+      setOperatorError('Не удалось загрузить операторов')
+    } finally {
+      setLoadingOperators(false)
     }
   }
 
@@ -90,39 +97,40 @@ export function AdminPanel({ activeTab = 'currencies' }) {
     }
   }
 
-  const filteredOperators = useMemo(() => {
-    const query = operatorSearchValue.trim().toLowerCase()
-    if (!query) return operators
-    return operators.filter((operator) => String(operator[operatorSearchBy] ?? '').toLowerCase().includes(query))
-  }, [operatorSearchBy, operatorSearchValue, operators])
-
-  const handleAddOperator = (event) => {
+  const handleAddOperator = async (event) => {
     event.preventDefault()
-    const normalized = {
-      id: `OP-${operators.length + 1}`,
-      name: operatorDraft.name.trim(),
-      login: operatorDraft.login.trim(),
-      email: operatorDraft.email.trim(),
-      password: operatorDraft.password,
-      role: operatorDraft.role,
+    const name = operatorDraft.name.trim()
+    const login = operatorDraft.login.trim()
+    const email = operatorDraft.email.trim()
+    const { password, role } = operatorDraft
+    if (!name || !login || !email || !password) return
+
+    try {
+      const created = await createOperator(name, login, email, password, role)
+      setOperators((prev) => [created, ...prev])
+      setOperatorDraft({ name: '', login: '', email: '', password: '', role: 'OPERATOR' })
+      setIsOperatorModalOpen(false)
+    } catch {
+      setOperatorError('Не удалось добавить оператора')
     }
-    if (!normalized.name || !normalized.login || !normalized.email || !normalized.password) return
-    if (operators.some((o) => o.login === normalized.login)) return
-    setOperators((prev) => [normalized, ...prev])
-    setOperatorDraft({ name: '', login: '', email: '', password: '', role: 'Оператор' })
-    setIsOperatorModalOpen(false)
   }
 
-  const handleRoleChange = (id, role) => {
-    setOperators((prev) => prev.map((o) => (o.id === id ? { ...o, role } : o)))
+  const handleRoleChange = async (id, role) => {
+    try {
+      const updated = await updateOperatorRole(id, role)
+      setOperators((prev) => prev.map((o) => (o.id === id ? updated : o)))
+    } catch {
+      setOperatorError('Не удалось изменить роль')
+    }
   }
 
-  const handleDeleteOperator = (id) => {
-    setOperators((prev) => prev.filter((o) => o.id !== id))
-  }
-
-  const togglePasswordVisibility = (id) => {
-    setVisiblePasswords((prev) => ({ ...prev, [id]: !prev[id] }))
+  const handleDeleteOperator = async (id) => {
+    try {
+      await deleteOperator(id)
+      setOperators((prev) => prev.filter((o) => o.id !== id))
+    } catch {
+      setOperatorError('Не удалось удалить оператора')
+    }
   }
 
   const openRateEditor = (currency) => {
@@ -183,6 +191,7 @@ export function AdminPanel({ activeTab = 'currencies' }) {
       </div>
 
       {currencyError && <p className="status status--danger">{currencyError}</p>}
+      {operatorError && <p className="status status--danger">{operatorError}</p>}
 
       {activeTab === 'currencies' && (
         <div className="admin-content">
@@ -275,7 +284,6 @@ export function AdminPanel({ activeTab = 'currencies' }) {
           <div className="admin-operators-toolbar">
             <select value={operatorSearchBy} onChange={(event) => setOperatorSearchBy(event.target.value)}>
               <option value="name">По ФИО</option>
-              <option value="id">По ID</option>
               <option value="login">По логину</option>
               <option value="email">По почте</option>
             </select>
@@ -283,8 +291,12 @@ export function AdminPanel({ activeTab = 'currencies' }) {
               type="text"
               value={operatorSearchValue}
               onChange={(event) => setOperatorSearchValue(event.target.value)}
+              onKeyDown={(event) => event.key === 'Enter' && loadOperators(operatorSearchBy, operatorSearchValue)}
               placeholder="Введите значение для поиска"
             />
+            <button type="button" className="button button--ghost" onClick={() => loadOperators(operatorSearchBy, operatorSearchValue)}>
+              Найти
+            </button>
             <button type="button" className="button button--primary" onClick={() => setIsOperatorModalOpen(true)}>
               Добавить оператора
             </button>
@@ -298,46 +310,35 @@ export function AdminPanel({ activeTab = 'currencies' }) {
                   <th>ФИО</th>
                   <th>Логин</th>
                   <th>Почта</th>
-                  <th>Пароль</th>
                   <th>Роль</th>
                   <th>Действия</th>
                 </tr>
               </thead>
               <tbody>
-                {filteredOperators.map((operator) => (
-                  <tr key={operator.id}>
-                    <td>{operator.id}</td>
-                    <td>{operator.name}</td>
-                    <td>{operator.login}</td>
-                    <td>{operator.email}</td>
-                    <td>
-                      <div className="password-cell">
-                        <span>{visiblePasswords[operator.id] ? operator.password : '************'}</span>
-                        <button
-                          type="button"
-                          className="password-toggle"
-                          onClick={() => togglePasswordVisibility(operator.id)}
-                          aria-label={visiblePasswords[operator.id] ? 'Скрыть пароль' : 'Показать пароль'}
-                        >
-                          {visiblePasswords[operator.id] ? '🙈' : '👁'}
+                {loadingOperators ? (
+                  <tr><td colSpan={6}>Загрузка...</td></tr>
+                ) : operators.length === 0 ? (
+                  <tr><td colSpan={6}>Операторы не найдены.</td></tr>
+                ) : (
+                  operators.map((operator) => (
+                    <tr key={operator.id}>
+                      <td>{operator.id}</td>
+                      <td>{operator.name}</td>
+                      <td>{operator.login}</td>
+                      <td>{operator.email}</td>
+                      <td>
+                        <select value={operator.role} onChange={(event) => handleRoleChange(operator.id, event.target.value)}>
+                          <option value="ADMIN">Администратор</option>
+                          <option value="OPERATOR">Оператор</option>
+                        </select>
+                      </td>
+                      <td>
+                        <button type="button" className="button button--ghost" onClick={() => handleDeleteOperator(operator.id)}>
+                          Удалить
                         </button>
-                      </div>
-                    </td>
-                    <td>
-                      <select value={operator.role} onChange={(event) => handleRoleChange(operator.id, event.target.value)}>
-                        <option value="Администратор">Администратор</option>
-                        <option value="Оператор">Оператор</option>
-                      </select>
-                    </td>
-                    <td>
-                      <button type="button" className="button button--ghost" onClick={() => handleDeleteOperator(operator.id)}>
-                        Удалить
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-                {filteredOperators.length === 0 && (
-                  <tr><td colSpan={7}>Операторы по текущему запросу не найдены.</td></tr>
+                      </td>
+                    </tr>
+                  ))
                 )}
               </tbody>
             </table>
@@ -411,8 +412,8 @@ export function AdminPanel({ activeTab = 'currencies' }) {
               <div className="field">
                 <label htmlFor="new-operator-role">Роль</label>
                 <select id="new-operator-role" value={operatorDraft.role} onChange={(event) => setOperatorDraft((prev) => ({ ...prev, role: event.target.value }))}>
-                  <option value="Администратор">Администратор</option>
-                  <option value="Оператор">Оператор</option>
+                  <option value="ADMIN">Администратор</option>
+                  <option value="OPERATOR">Оператор</option>
                 </select>
               </div>
               <div className="modal-actions">

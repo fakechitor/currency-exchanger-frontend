@@ -109,6 +109,32 @@ export async function downloadReceipt(id) {
   URL.revokeObjectURL(url)
 }
 
+export async function getOperators(by, search) {
+  const params = new URLSearchParams()
+  if (by) params.set('by', by)
+  if (search) params.set('search', search)
+  const query = params.toString()
+  return apiFetch(`/operators${query ? `?${query}` : ''}`)
+}
+
+export async function createOperator(name, login, email, password, role) {
+  return apiFetch('/operators', {
+    method: 'POST',
+    body: JSON.stringify({ name, login, email, password, role }),
+  })
+}
+
+export async function updateOperatorRole(id, role) {
+  return apiFetch(`/operators/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ role }),
+  })
+}
+
+export async function deleteOperator(id) {
+  return apiFetch(`/operators/${id}`, { method: 'DELETE' })
+}
+
 export async function login(loginValue, password) {
   const data = await apiFetch('/auth/login', {
     method: 'POST',
