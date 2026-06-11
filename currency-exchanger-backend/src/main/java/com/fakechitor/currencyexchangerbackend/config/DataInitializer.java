@@ -11,6 +11,7 @@ import com.fakechitor.currencyexchangerbackend.repository.CurrencyRepository;
 import com.fakechitor.currencyexchangerbackend.repository.OperationRepository;
 import com.fakechitor.currencyexchangerbackend.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -32,6 +33,18 @@ public class DataInitializer implements ApplicationRunner {
     private final OperationRepository operationRepository;
     private final PasswordEncoder passwordEncoder;
 
+    @Value("${admin.login}")
+    private String adminLogin;
+
+    @Value("${admin.password}")
+    private String adminPassword;
+
+    @Value("${admin.name}")
+    private String adminName;
+
+    @Value("${admin.email}")
+    private String adminEmail;
+
     @Override
     @Transactional
     public void run(ApplicationArguments args) {
@@ -42,13 +55,13 @@ public class DataInitializer implements ApplicationRunner {
     }
 
     private void seedAdmin() {
-        if (userRepository.existsByLogin("admin")) return;
+        if (userRepository.existsByLogin(adminLogin)) return;
 
         User admin = new User();
-        admin.setLogin("admin");
-        admin.setPasswordHash(passwordEncoder.encode("admin123"));
-        admin.setName("Администратор");
-        admin.setEmail("admin@exchange.local");
+        admin.setLogin(adminLogin);
+        admin.setPasswordHash(passwordEncoder.encode(adminPassword));
+        admin.setName(adminName);
+        admin.setEmail(adminEmail);
         admin.setRole(Role.ADMIN);
         userRepository.save(admin);
     }
