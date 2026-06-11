@@ -1,0 +1,85 @@
+databaseChangeLog:
+  - changeSet:
+      id: 006-insert-seed-currencies
+      author: fakechitor
+      changes:
+        - insert:
+            tableName: currencies
+            columns:
+              - column: { name: code, value: USD }
+              - column: { name: name, value: "Доллар США" }
+              - column: { name: buy_rate, valueNumeric: 89.40 }
+              - column: { name: sell_rate, valueNumeric: 91.20 }
+              - column: { name: updated_at, valueDate: "2026-06-11T09:00:00" }
+        - insert:
+            tableName: currencies
+            columns:
+              - column: { name: code, value: EUR }
+              - column: { name: name, value: "Евро" }
+              - column: { name: buy_rate, valueNumeric: 97.80 }
+              - column: { name: sell_rate, valueNumeric: 99.90 }
+              - column: { name: updated_at, valueDate: "2026-06-11T09:00:00" }
+        - insert:
+            tableName: currencies
+            columns:
+              - column: { name: code, value: CNY }
+              - column: { name: name, value: "Китайский юань" }
+              - column: { name: buy_rate, valueNumeric: 12.20 }
+              - column: { name: sell_rate, valueNumeric: 12.90 }
+              - column: { name: updated_at, valueDate: "2026-06-11T09:00:00" }
+        - insert:
+            tableName: currencies
+            columns:
+              - column: { name: code, value: GBP }
+              - column: { name: name, value: "Фунт стерлингов" }
+              - column: { name: buy_rate, valueNumeric: 113.50 }
+              - column: { name: sell_rate, valueNumeric: 115.80 }
+              - column: { name: updated_at, valueDate: "2026-06-11T09:00:00" }
+        - insert:
+            tableName: currencies
+            columns:
+              - column: { name: code, value: JPY }
+              - column: { name: name, value: "Японская иена" }
+              - column: { name: buy_rate, valueNumeric: 0.5800 }
+              - column: { name: sell_rate, valueNumeric: 0.6200 }
+              - column: { name: updated_at, valueDate: "2026-06-11T09:00:00" }
+        - insert:
+            tableName: currencies
+            columns:
+              - column: { name: code, value: CHF }
+              - column: { name: name, value: "Швейцарский франк" }
+              - column: { name: buy_rate, valueNumeric: 99.20 }
+              - column: { name: sell_rate, valueNumeric: 101.50 }
+              - column: { name: updated_at, valueDate: "2026-06-11T09:00:00" }
+        - insert:
+            tableName: currencies
+            columns:
+              - column: { name: code, value: AED }
+              - column: { name: name, value: "Дирхам ОАЭ" }
+              - column: { name: buy_rate, valueNumeric: 24.10 }
+              - column: { name: sell_rate, valueNumeric: 25.05 }
+              - column: { name: updated_at, valueDate: "2026-06-11T09:00:00" }
+        - insert:
+            tableName: currencies
+            columns:
+              - column: { name: code, value: TRY }
+              - column: { name: name, value: "Турецкая лира" }
+              - column: { name: buy_rate, valueNumeric: 2.45 }
+              - column: { name: sell_rate, valueNumeric: 2.65 }
+              - column: { name: updated_at, valueDate: "2026-06-11T09:00:00" }
+        - insert:
+            tableName: currencies
+            columns:
+              - column: { name: code, value: KZT }
+              - column: { name: name, value: "Казахстанский тенге" }
+              - column: { name: buy_rate, valueNumeric: 0.1700 }
+              - column: { name: sell_rate, valueNumeric: 0.1900 }
+              - column: { name: updated_at, valueDate: "2026-06-11T09:00:00" }
+        - insert:
+            tableName: currencies
+            columns:
+              - column: { name: code, value: BYN }
+              - column: { name: name, value: "Белорусский рубль" }
+              - column: { name: buy_rate, valueNumeric: 27.50 }
+              - column: { name: sell_rate, valueNumeric: 28.80 }
+              - column: { name: updated_at, valueDate: "2026-06-11T09:00:00" }

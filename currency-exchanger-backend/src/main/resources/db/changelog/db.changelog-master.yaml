@@ -9,3 +9,5 @@ databaseChangeLog:
       file: db/changelog/changes/004-create-clients.yaml
   - include:
       file: db/changelog/changes/005-create-operations.yaml
+  - include:
+      file: db/changelog/changes/006-insert-seed-currencies.yaml
