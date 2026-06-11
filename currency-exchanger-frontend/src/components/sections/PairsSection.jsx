@@ -73,6 +73,13 @@ export function PairsSection() {
     [clientOperations, operationTypeFilter, currencyFilter],
   )
 
+  const dailyUsed = useMemo(() => {
+    const today = new Date().toISOString().slice(0, 10)
+    return clientOperations
+      .filter((op) => op.dateTime && op.dateTime.startsWith(today))
+      .reduce((sum, op) => sum + Number(op.amount), 0)
+  }, [clientOperations])
+
   const handleChangeForm = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }))
 
   const handleAddClient = async (e) => {
@@ -208,6 +215,15 @@ export function PairsSection() {
               <p><strong>ID:</strong> {selectedClient.id}</p>
               <p><strong>Паспорт:</strong> {selectedClient.passport}</p>
               <p><strong>Номер:</strong> {selectedClient.phone}</p>
+              <p>
+                <strong>Дневной лимит:</strong>{' '}
+                {operationsLoading ? '...' : (
+                  <span style={{ color: dailyUsed >= 1000 ? 'var(--color-danger, #e53e3e)' : 'inherit' }}>
+                    {dailyUsed.toLocaleString('ru-RU')} / 1000 единиц
+                    {dailyUsed >= 1000 ? ' — лимит исчерпан' : ` (осталось ${(1000 - dailyUsed).toLocaleString('ru-RU')})`}
+                  </span>
+                )}
+              </p>
             </div>
 
             <div className="client-operations-controls">
