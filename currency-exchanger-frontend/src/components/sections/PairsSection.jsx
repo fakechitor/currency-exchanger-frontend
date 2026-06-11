@@ -1,97 +1,114 @@
-import { useMemo, useState } from 'react'
-import { clients as initialClients, operationRows } from '../../data/mockData.js'
+import { useEffect, useMemo, useState } from 'react'
+import { createClient, getClients, getOperations } from '../../api/client.js'
+
+const TYPE_LABEL = { BUY: 'Покупка валюты', SELL: 'Продажа валюты' }
 
 const searchOptions = [
-  { value: 'id', label: 'По ID' },
   { value: 'fullName', label: 'По ФИО' },
   { value: 'passport', label: 'По паспорту' },
   { value: 'phone', label: 'По номеру' },
 ]
 
-const initialFormState = {
-  id: '',
-  fullName: '',
-  passport: '',
-  phone: '',
+const initialFormState = { fullName: '', passport: '', phone: '' }
+
+function formatDateTime(iso) {
+  if (!iso) return ''
+  return new Date(iso).toLocaleString('ru-RU')
 }
 
 export function PairsSection() {
-  const [clients, setClients] = useState(initialClients)
+  const [clients, setClients] = useState([])
+  const [loading, setLoading] = useState(true)
   const [searchBy, setSearchBy] = useState('fullName')
   const [searchValue, setSearchValue] = useState('')
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false)
+  const [formError, setFormError] = useState('')
   const [selectedClient, setSelectedClient] = useState(null)
+  const [clientOperations, setClientOperations] = useState([])
+  const [operationsLoading, setOperationsLoading] = useState(false)
   const [operationTypeFilter, setOperationTypeFilter] = useState('all')
   const [currencyFilter, setCurrencyFilter] = useState('all')
   const [form, setForm] = useState(initialFormState)
 
-  const filteredClients = useMemo(() => {
-    const query = searchValue.trim().toLowerCase()
-    if (!query) return clients
+  useEffect(() => {
+    loadClients()
+  }, [])
 
-    return clients.filter((client) => String(client[searchBy] ?? '').toLowerCase().includes(query))
-  }, [clients, searchBy, searchValue])
+  async function loadClients(by, search) {
+    setLoading(true)
+    try {
+      const data = await getClients(by, search)
+      setClients(data)
+    } catch {
+      setClients([])
+    } finally {
+      setLoading(false)
+    }
+  }
 
-  const clientOperations = useMemo(() => {
-    if (!selectedClient) return []
-    return operationRows.filter((row) => row.clientId === selectedClient.id)
-  }, [selectedClient])
+  const handleSearch = () => {
+    loadClients(searchBy, searchValue.trim() || undefined)
+  }
+
+  const handleSearchKeyDown = (e) => {
+    if (e.key === 'Enter') handleSearch()
+  }
 
   const operationTypeOptions = useMemo(
-    () => [...new Set(clientOperations.map((row) => row.type))],
+    () => [...new Set(clientOperations.map((op) => op.type))],
     [clientOperations],
   )
 
   const currencyOptions = useMemo(
-    () => [...new Set(clientOperations.map((row) => row.currency))],
+    () => [...new Set(clientOperations.map((op) => op.currencyCode))],
     [clientOperations],
   )
 
   const filteredOperations = useMemo(
-    () =>
-      clientOperations.filter((row) => {
-        const passType = operationTypeFilter === 'all' || row.type === operationTypeFilter
-        const passCurrency = currencyFilter === 'all' || row.currency === currencyFilter
-        return passType && passCurrency
-      }),
+    () => clientOperations.filter((op) => {
+      const passType = operationTypeFilter === 'all' || op.type === operationTypeFilter
+      const passCurrency = currencyFilter === 'all' || op.currencyCode === currencyFilter
+      return passType && passCurrency
+    }),
     [clientOperations, operationTypeFilter, currencyFilter],
   )
 
-  const handleChangeForm = (field) => (event) => {
-    setForm((prev) => ({ ...prev, [field]: event.target.value }))
+  const handleChangeForm = (field) => (e) => setForm((prev) => ({ ...prev, [field]: e.target.value }))
+
+  const handleAddClient = async (e) => {
+    e.preventDefault()
+    setFormError('')
+    const { fullName, passport, phone } = form
+    if (!fullName.trim() || !passport.trim() || !phone.trim()) return
+
+    try {
+      const created = await createClient(fullName.trim(), passport.trim(), phone.trim())
+      setClients((prev) => [created, ...prev])
+      setForm(initialFormState)
+      setIsCreateModalOpen(false)
+    } catch {
+      setFormError('Клиент с таким паспортом уже существует')
+    }
   }
 
-  const handleAddClient = (event) => {
-    event.preventDefault()
-
-    const normalizedClient = {
-      id: form.id.trim(),
-      fullName: form.fullName.trim(),
-      passport: form.passport.trim(),
-      phone: form.phone.trim(),
-    }
-
-    if (!normalizedClient.id || !normalizedClient.fullName || !normalizedClient.passport || !normalizedClient.phone) {
-      return
-    }
-
-    if (clients.some((client) => client.id.toLowerCase() === normalizedClient.id.toLowerCase())) {
-      return
-    }
-
-    setClients((prev) => [normalizedClient, ...prev])
-    setForm(initialFormState)
-    setIsCreateModalOpen(false)
-  }
-
-  const openClientDetails = (client) => {
+  const openClientDetails = async (client) => {
     setSelectedClient(client)
     setOperationTypeFilter('all')
     setCurrencyFilter('all')
+    setOperationsLoading(true)
+    try {
+      const ops = await getOperations({ clientId: client.id })
+      setClientOperations(ops)
+    } catch {
+      setClientOperations([])
+    } finally {
+      setOperationsLoading(false)
+    }
   }
 
   const closeClientDetails = () => {
     setSelectedClient(null)
+    setClientOperations([])
   }
 
   return (
@@ -105,13 +122,11 @@ export function PairsSection() {
         <select
           className="clients-toolbar__filter"
           value={searchBy}
-          onChange={(event) => setSearchBy(event.target.value)}
+          onChange={(e) => setSearchBy(e.target.value)}
           aria-label="Выбор поля поиска"
         >
           {searchOptions.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
+            <option key={option.value} value={option.value}>{option.label}</option>
           ))}
         </select>
 
@@ -119,10 +134,13 @@ export function PairsSection() {
           className="clients-toolbar__search"
           type="text"
           value={searchValue}
-          onChange={(event) => setSearchValue(event.target.value)}
+          onChange={(e) => setSearchValue(e.target.value)}
+          onKeyDown={handleSearchKeyDown}
           placeholder="Введите значение для поиска"
           aria-label="Поиск клиента"
         />
+
+        <button type="button" className="button button--ghost" onClick={handleSearch}>Найти</button>
 
         <button type="button" className="button button--primary" onClick={() => setIsCreateModalOpen(true)}>
           Добавить клиента
@@ -131,61 +149,50 @@ export function PairsSection() {
 
       <article className="subcard">
         <ul className="client-list">
-          {filteredClients.map((client) => (
-            <li key={client.id} className="client-list__item">
-              <div className="client-list__main">
-                <strong>{client.fullName}</strong>
-                <span>ID: {client.id}</span>
-              </div>
-              <button type="button" className="button button--ghost" onClick={() => openClientDetails(client)}>
-                Подробнее
-              </button>
-            </li>
-          ))}
-          {filteredClients.length === 0 && (
-            <li className="client-list__empty">По текущему запросу клиенты не найдены.</li>
+          {loading ? (
+            <li className="client-list__empty">Загрузка...</li>
+          ) : (
+            <>
+              {clients.map((client) => (
+                <li key={client.id} className="client-list__item">
+                  <div className="client-list__main">
+                    <strong>{client.fullName}</strong>
+                    <span>ID: {client.id}</span>
+                  </div>
+                  <button type="button" className="button button--ghost" onClick={() => openClientDetails(client)}>
+                    Подробнее
+                  </button>
+                </li>
+              ))}
+              {clients.length === 0 && (
+                <li className="client-list__empty">По текущему запросу клиенты не найдены.</li>
+              )}
+            </>
           )}
         </ul>
       </article>
 
       {isCreateModalOpen && (
         <div className="modal-backdrop" onClick={() => setIsCreateModalOpen(false)}>
-          <div
-            className="modal"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Добавление клиента"
-            onClick={(event) => event.stopPropagation()}
-          >
+          <div className="modal" role="dialog" aria-modal="true" aria-label="Добавление клиента" onClick={(e) => e.stopPropagation()}>
             <h3>Новый клиент</h3>
             <form className="modal-form" onSubmit={handleAddClient}>
-              <div className="field">
-                <label htmlFor="new-client-id">ID клиента</label>
-                <input id="new-client-id" value={form.id} onChange={handleChangeForm('id')} placeholder="Например: CL-4" />
-              </div>
-
               <div className="field">
                 <label htmlFor="new-client-fullName">ФИО</label>
                 <input id="new-client-fullName" value={form.fullName} onChange={handleChangeForm('fullName')} />
               </div>
-
               <div className="field">
                 <label htmlFor="new-client-passport">Паспорт</label>
                 <input id="new-client-passport" value={form.passport} onChange={handleChangeForm('passport')} placeholder="0000 000000" />
               </div>
-
               <div className="field">
                 <label htmlFor="new-client-phone">Номер</label>
                 <input id="new-client-phone" value={form.phone} onChange={handleChangeForm('phone')} placeholder="+7 900 000-00-00" />
               </div>
-
+              {formError && <p className="status status--danger">{formError}</p>}
               <div className="modal-actions">
-                <button type="submit" className="button button--primary">
-                  Создать
-                </button>
-                <button type="button" className="button button--ghost" onClick={() => setIsCreateModalOpen(false)}>
-                  Отмена
-                </button>
+                <button type="submit" className="button button--primary">Создать</button>
+                <button type="button" className="button button--ghost" onClick={() => setIsCreateModalOpen(false)}>Отмена</button>
               </div>
             </form>
           </div>
@@ -194,55 +201,30 @@ export function PairsSection() {
 
       {selectedClient && (
         <div className="modal-backdrop" onClick={closeClientDetails}>
-          <div
-            className="modal modal--wide"
-            role="dialog"
-            aria-modal="true"
-            aria-label="Информация о клиенте"
-            onClick={(event) => event.stopPropagation()}
-          >
+          <div className="modal modal--wide" role="dialog" aria-modal="true" aria-label="Информация о клиенте" onClick={(e) => e.stopPropagation()}>
             <h3>Информация о клиенте</h3>
             <div className="client-details">
-              <p>
-                <strong>ФИО:</strong> {selectedClient.fullName}
-              </p>
-              <p>
-                <strong>ID:</strong> {selectedClient.id}
-              </p>
-              <p>
-                <strong>Паспорт:</strong> {selectedClient.passport}
-              </p>
-              <p>
-                <strong>Номер:</strong> {selectedClient.phone}
-              </p>
+              <p><strong>ФИО:</strong> {selectedClient.fullName}</p>
+              <p><strong>ID:</strong> {selectedClient.id}</p>
+              <p><strong>Паспорт:</strong> {selectedClient.passport}</p>
+              <p><strong>Номер:</strong> {selectedClient.phone}</p>
             </div>
 
             <div className="client-operations-controls">
               <div className="field">
                 <label htmlFor="operationTypeFilter">Тип операции</label>
-                <select
-                  id="operationTypeFilter"
-                  value={operationTypeFilter}
-                  onChange={(event) => setOperationTypeFilter(event.target.value)}
-                >
+                <select id="operationTypeFilter" value={operationTypeFilter} onChange={(e) => setOperationTypeFilter(e.target.value)}>
                   <option value="all">Все типы</option>
-                  {operationTypeOptions.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
+                  {operationTypeOptions.map((t) => (
+                    <option key={t} value={t}>{TYPE_LABEL[t] ?? t}</option>
                   ))}
                 </select>
               </div>
-
               <div className="field">
                 <label htmlFor="currencyFilter">Валюта</label>
-                <select id="currencyFilter" value={currencyFilter} onChange={(event) => setCurrencyFilter(event.target.value)}>
+                <select id="currencyFilter" value={currencyFilter} onChange={(e) => setCurrencyFilter(e.target.value)}>
                   <option value="all">Все валюты</option>
-                  {currencyOptions.map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
+                  {currencyOptions.map((c) => <option key={c} value={c}>{c}</option>)}
                 </select>
               </div>
             </div>
@@ -258,35 +240,32 @@ export function PairsSection() {
                     <th>Курс</th>
                     <th>Итого, ₽</th>
                     <th>Дата и время</th>
-                    <th>Чек</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredOperations.map((row) => (
-                    <tr key={row.id}>
-                      <td>{row.id}</td>
-                      <td>{row.type}</td>
-                      <td>{row.currency}</td>
-                      <td>{row.amount}</td>
-                      <td>{row.rate.toFixed(2)}</td>
-                      <td>{row.totalRub.toLocaleString('ru-RU')}</td>
-                      <td>{row.dateTime}</td>
-                      <td>{row.receipt}</td>
-                    </tr>
-                  ))}
-                  {filteredOperations.length === 0 && (
-                    <tr>
-                      <td colSpan={8}>Операции по выбранным фильтрам отсутствуют.</td>
-                    </tr>
+                  {operationsLoading ? (
+                    <tr><td colSpan={7}>Загрузка...</td></tr>
+                  ) : filteredOperations.length === 0 ? (
+                    <tr><td colSpan={7}>Операции по выбранным фильтрам отсутствуют.</td></tr>
+                  ) : (
+                    filteredOperations.map((op) => (
+                      <tr key={op.id}>
+                        <td>{op.id}</td>
+                        <td>{TYPE_LABEL[op.type] ?? op.type}</td>
+                        <td>{op.currencyCode}</td>
+                        <td>{Number(op.amount).toLocaleString('ru-RU')}</td>
+                        <td>{Number(op.rate).toFixed(2)}</td>
+                        <td>{Number(op.totalRub).toLocaleString('ru-RU')}</td>
+                        <td>{formatDateTime(op.dateTime)}</td>
+                      </tr>
+                    ))
                   )}
                 </tbody>
               </table>
             </div>
 
             <div className="modal-actions">
-              <button type="button" className="button button--ghost" onClick={closeClientDetails}>
-                Закрыть
-              </button>
+              <button type="button" className="button button--ghost" onClick={closeClientDetails}>Закрыть</button>
             </div>
           </div>
         </div>

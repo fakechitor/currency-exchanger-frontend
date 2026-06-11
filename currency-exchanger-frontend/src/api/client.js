@@ -61,6 +61,54 @@ export async function getRateHistory(code) {
   return apiFetch(`/currencies/${code}/rates/history`)
 }
 
+export async function getClients(by, search) {
+  const params = new URLSearchParams()
+  if (by) params.set('by', by)
+  if (search) params.set('search', search)
+  const query = params.toString()
+  return apiFetch(`/clients${query ? `?${query}` : ''}`)
+}
+
+export async function createClient(fullName, passport, phone) {
+  return apiFetch('/clients', {
+    method: 'POST',
+    body: JSON.stringify({ fullName, passport, phone }),
+  })
+}
+
+export async function getOperations({ clientId, type, currencyCode, dateFrom, dateTo } = {}) {
+  const params = new URLSearchParams()
+  if (clientId) params.set('clientId', clientId)
+  if (type) params.set('type', type)
+  if (currencyCode) params.set('currencyCode', currencyCode)
+  if (dateFrom) params.set('dateFrom', dateFrom)
+  if (dateTo) params.set('dateTo', dateTo)
+  const query = params.toString()
+  return apiFetch(`/operations${query ? `?${query}` : ''}`)
+}
+
+export async function createOperation(clientId, currencyCode, type, amount) {
+  return apiFetch('/operations', {
+    method: 'POST',
+    body: JSON.stringify({ clientId, currencyCode, type, amount }),
+  })
+}
+
+export async function downloadReceipt(id) {
+  const token = getToken()
+  const response = await fetch(`${BASE_URL}/operations/${id}/receipt`, {
+    headers: { Authorization: `Bearer ${token}` },
+  })
+  const text = await response.text()
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' })
+  const url = URL.createObjectURL(blob)
+  const link = document.createElement('a')
+  link.href = url
+  link.download = `receipt-${id}.txt`
+  link.click()
+  URL.revokeObjectURL(url)
+}
+
 export async function login(loginValue, password) {
   const data = await apiFetch('/auth/login', {
     method: 'POST',

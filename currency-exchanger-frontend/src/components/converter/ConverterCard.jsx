@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from 'react'
-import { clients } from '../../data/mockData.js'
-import { getCurrencies } from '../../api/client.js'
+import { createOperation, downloadReceipt, getClients, getCurrencies } from '../../api/client.js'
 
 const DAILY_LIMIT = 1000
+
+const TYPE_LABEL = { buy: 'Покупка валюты у клиента', sell: 'Продажа валюты клиенту' }
 
 function toClientOption(client) {
   return `${client.id} — ${client.fullName}`
@@ -13,14 +14,18 @@ function toCurrencyOption(currency) {
 }
 
 export function ConverterCard() {
+  const [clients, setClients] = useState([])
   const [currencies, setCurrencies] = useState([])
   const [operationType, setOperationType] = useState('sell')
-  const [clientSearch, setClientSearch] = useState(toClientOption(clients[0]))
+  const [clientSearch, setClientSearch] = useState('')
   const [currencySearch, setCurrencySearch] = useState('')
   const [amount, setAmount] = useState('500')
-  const [isReceiptModalOpen, setIsReceiptModalOpen] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState('')
+  const [completedOperation, setCompletedOperation] = useState(null)
 
   useEffect(() => {
+    getClients().then(setClients).catch(() => {})
     getCurrencies().then((data) => {
       setCurrencies(data)
       if (data.length > 0) setCurrencySearch(toCurrencyOption(data[0]))
@@ -30,18 +35,18 @@ export function ConverterCard() {
   const selectedClient = useMemo(() => {
     const query = clientSearch.trim().toLowerCase()
     return (
-      clients.find((client) => toClientOption(client).toLowerCase() === query) ||
-      clients.find((client) => client.id.toLowerCase() === query) ||
-      clients.find((client) => client.fullName.toLowerCase() === query)
+      clients.find((c) => toClientOption(c).toLowerCase() === query) ||
+      clients.find((c) => String(c.id) === query) ||
+      clients.find((c) => c.fullName.toLowerCase() === query)
     )
-  }, [clientSearch])
+  }, [clientSearch, clients])
 
   const selectedCurrency = useMemo(() => {
     const query = currencySearch.trim().toLowerCase()
     return (
-      currencies.find((currency) => toCurrencyOption(currency).toLowerCase() === query) ||
-      currencies.find((currency) => currency.code.toLowerCase() === query) ||
-      currencies.find((currency) => currency.name.toLowerCase() === query)
+      currencies.find((c) => toCurrencyOption(c).toLowerCase() === query) ||
+      currencies.find((c) => c.code.toLowerCase() === query) ||
+      currencies.find((c) => c.name.toLowerCase() === query)
     )
   }, [currencySearch, currencies])
 
@@ -59,29 +64,31 @@ export function ConverterCard() {
 
   const isLimitExceeded = parsedAmount > DAILY_LIMIT
   const isOperationAllowed = Boolean(selectedClient && selectedCurrency && parsedAmount > 0 && !isLimitExceeded)
-  const operationLabel = operationType === 'buy' ? 'Покупка валюты у клиента' : 'Продажа валюты клиенту'
-  const selectedCurrencyCode = selectedCurrency?.code ?? '—'
+
+  const handleExecute = async () => {
+    if (!isOperationAllowed) return
+    setSubmitting(true)
+    setSubmitError('')
+    try {
+      const result = await createOperation(
+        selectedClient.id,
+        selectedCurrency.code,
+        operationType.toUpperCase(),
+        parsedAmount,
+      )
+      setCompletedOperation(result)
+    } catch {
+      setSubmitError('Не удалось выполнить операцию')
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   const handleDownloadReceipt = () => {
-    const receiptText = [
-      'Чек операции обмена валюты',
-      `Тип: ${operationLabel}`,
-      `Клиент: ${selectedClient?.fullName ?? 'Не найден'}`,
-      `Валюта: ${selectedCurrencyCode}`,
-      `Сумма: ${parsedAmount || 0}`,
-      `Курс: ${rate.toFixed(2)} ₽`,
-      `Итого: ${totalRub.toLocaleString('ru-RU')} ₽`,
-      `Дата: ${new Date().toLocaleString('ru-RU')}`,
-    ].join('\n')
-
-    const blob = new Blob([receiptText], { type: 'text/plain;charset=utf-8' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `receipt-${Date.now()}.txt`
-    link.click()
-    URL.revokeObjectURL(url)
+    if (completedOperation) downloadReceipt(completedOperation.id)
   }
+
+  const handleCloseModal = () => setCompletedOperation(null)
 
   return (
     <section id="exchange" className="card card--exchange" aria-label="Форма операции обмена">
@@ -93,7 +100,7 @@ export function ConverterCard() {
       <div className="form-grid">
         <div className="field">
           <label htmlFor="operationType">Тип операции</label>
-          <select id="operationType" value={operationType} onChange={(event) => setOperationType(event.target.value)}>
+          <select id="operationType" value={operationType} onChange={(e) => setOperationType(e.target.value)}>
             <option value="sell">Продажа валюты</option>
             <option value="buy">Покупка валюты</option>
           </select>
@@ -107,19 +114,15 @@ export function ConverterCard() {
               type="text"
               list="clientOptions"
               value={clientSearch}
-              onChange={(event) => setClientSearch(event.target.value)}
+              onChange={(e) => setClientSearch(e.target.value)}
               placeholder="Введите ID или ФИО"
             />
             {clientSearch && (
-              <button type="button" className="clear-search" onClick={() => setClientSearch('')} aria-label="Очистить поле клиента">
-                ×
-              </button>
+              <button type="button" className="clear-search" onClick={() => setClientSearch('')} aria-label="Очистить">×</button>
             )}
           </div>
           <datalist id="clientOptions">
-            {clients.map((client) => (
-              <option key={client.id} value={toClientOption(client)} />
-            ))}
+            {clients.map((c) => <option key={c.id} value={toClientOption(c)} />)}
           </datalist>
         </div>
 
@@ -131,19 +134,15 @@ export function ConverterCard() {
               type="text"
               list="currencyOptions"
               value={currencySearch}
-              onChange={(event) => setCurrencySearch(event.target.value)}
-              placeholder="Введите код или название валюты"
+              onChange={(e) => setCurrencySearch(e.target.value)}
+              placeholder="Введите код или название"
             />
             {currencySearch && (
-              <button type="button" className="clear-search" onClick={() => setCurrencySearch('')} aria-label="Очистить поле валюты">
-                ×
-              </button>
+              <button type="button" className="clear-search" onClick={() => setCurrencySearch('')} aria-label="Очистить">×</button>
             )}
           </div>
           <datalist id="currencyOptions">
-            {currencies.map((currency) => (
-              <option key={currency.code} value={toCurrencyOption(currency)} />
-            ))}
+            {currencies.map((c) => <option key={c.code} value={toCurrencyOption(c)} />)}
           </datalist>
         </div>
 
@@ -154,57 +153,45 @@ export function ConverterCard() {
             type="text"
             inputMode="decimal"
             value={amount}
-            onChange={(event) => setAmount(event.target.value)}
+            onChange={(e) => setAmount(e.target.value)}
             placeholder="Например: 500"
           />
         </div>
       </div>
 
       <div className="result-panel">
-        <p className="result-panel__line">{operationLabel}</p>
-        <p className="result-panel__line">
-          Клиент: <strong>{selectedClient?.fullName ?? 'Не найден'}</strong>
-        </p>
-        <p className="result-panel__line">
-          Курс: <strong>{rate.toFixed(2)} ₽</strong> за 1 {selectedCurrencyCode}
-        </p>
-        <p className="result-panel__line">
-          Итого по операции: <strong>{totalRub.toLocaleString('ru-RU')} ₽</strong>
-        </p>
+        <p className="result-panel__line">{TYPE_LABEL[operationType]}</p>
+        <p className="result-panel__line">Клиент: <strong>{selectedClient?.fullName ?? 'Не найден'}</strong></p>
+        <p className="result-panel__line">Курс: <strong>{rate.toFixed(2)} ₽</strong> за 1 {selectedCurrency?.code ?? '—'}</p>
+        <p className="result-panel__line">Итого по операции: <strong>{totalRub.toLocaleString('ru-RU')} ₽</strong></p>
         <p className="result-panel__line">Лимит: не более {DAILY_LIMIT} единиц в день на клиента</p>
-        {isLimitExceeded && (
-          <p className="status status--danger">Лимит превышен. Операция должна быть отклонена системой.</p>
-        )}
-        {!isLimitExceeded && parsedAmount > 0 && (
-          <p className="status status--ok">Ограничение соблюдено. Можно сформировать чек и сохранить операцию.</p>
-        )}
+        {isLimitExceeded && <p className="status status--danger">Лимит превышен. Операция должна быть отклонена системой.</p>}
+        {!isLimitExceeded && parsedAmount > 0 && <p className="status status--ok">Ограничение соблюдено. Можно сформировать чек и сохранить операцию.</p>}
+        {submitError && <p className="status status--danger">{submitError}</p>}
       </div>
 
       <div className="exchange-actions">
-        <button type="button" className="button button--primary" disabled={!isOperationAllowed} onClick={() => setIsReceiptModalOpen(true)}>
-          Выполнить операцию
+        <button type="button" className="button button--primary" disabled={!isOperationAllowed || submitting} onClick={handleExecute}>
+          {submitting ? 'Выполнение...' : 'Выполнить операцию'}
         </button>
       </div>
 
-      {isReceiptModalOpen && (
-        <div className="modal-backdrop" onClick={() => setIsReceiptModalOpen(false)}>
-          <div className="modal" role="dialog" aria-modal="true" aria-label="Результат операции" onClick={(event) => event.stopPropagation()}>
+      {completedOperation && (
+        <div className="modal-backdrop" onClick={handleCloseModal}>
+          <div className="modal" role="dialog" aria-modal="true" aria-label="Результат операции" onClick={(e) => e.stopPropagation()}>
             <h3>Операция выполнена</h3>
             <div className="client-details">
-              <p><strong>Тип операции:</strong> {operationLabel}</p>
-              <p><strong>Клиент:</strong> {selectedClient?.fullName ?? 'Не найден'}</p>
-              <p><strong>Валюта:</strong> {selectedCurrencyCode}</p>
-              <p><strong>Сумма:</strong> {parsedAmount || 0}</p>
-              <p><strong>Курс:</strong> {rate.toFixed(2)} ₽</p>
-              <p><strong>Итог операции:</strong> {totalRub.toLocaleString('ru-RU')} ₽</p>
+              <p><strong>ID операции:</strong> {completedOperation.id}</p>
+              <p><strong>Тип:</strong> {TYPE_LABEL[operationType]}</p>
+              <p><strong>Клиент:</strong> {completedOperation.clientName}</p>
+              <p><strong>Валюта:</strong> {completedOperation.currencyCode}</p>
+              <p><strong>Сумма:</strong> {Number(completedOperation.amount).toLocaleString('ru-RU')}</p>
+              <p><strong>Курс:</strong> {Number(completedOperation.rate).toFixed(2)} ₽</p>
+              <p><strong>Итог операции:</strong> {Number(completedOperation.totalRub).toLocaleString('ru-RU')} ₽</p>
             </div>
             <div className="modal-actions">
-              <button type="button" className="button button--primary" onClick={handleDownloadReceipt}>
-                Скачать чек
-              </button>
-              <button type="button" className="button button--ghost" onClick={() => setIsReceiptModalOpen(false)}>
-                Закрыть
-              </button>
+              <button type="button" className="button button--primary" onClick={handleDownloadReceipt}>Скачать чек</button>
+              <button type="button" className="button button--ghost" onClick={handleCloseModal}>Закрыть</button>
             </div>
           </div>
         </div>
