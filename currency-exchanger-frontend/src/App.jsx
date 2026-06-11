@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import './App.css'
+import { clearToken, getToken } from './api/client.js'
 import { Header } from './components/layout/Header.jsx'
 import { ConverterCard } from './components/converter/ConverterCard.jsx'
 import { MarketSection } from './components/sections/MarketSection.jsx'
@@ -22,7 +23,13 @@ const adminNavItems = [
 ]
 
 function App() {
-  const [session, setSession] = useState(null)
+  const [session, setSession] = useState(() => {
+    try {
+      const raw = localStorage.getItem('exchange_session')
+      if (raw && getToken()) return JSON.parse(raw)
+    } catch {}
+    return null
+  })
   const [activeOperatorSection, setActiveOperatorSection] = useState('exchange')
   const [activeAdminSection, setActiveAdminSection] = useState('currencies')
   const [isSettingsOpen, setIsSettingsOpen] = useState(false)
@@ -40,6 +47,7 @@ function App() {
   }
 
   const handleLogin = (payload) => {
+    localStorage.setItem('exchange_session', JSON.stringify(payload))
     setSession(payload)
     setActiveOperatorSection('exchange')
     setActiveAdminSection('currencies')
@@ -53,6 +61,8 @@ function App() {
     }
 
     if (action === 'logout') {
+      clearToken()
+      localStorage.removeItem('exchange_session')
       setSession(null)
       setIsSettingsOpen(false)
     }
@@ -62,7 +72,7 @@ function App() {
     return <LoginPage onLogin={handleLogin} />
   }
 
-  const isAdmin = session.role === 'admin'
+  const isAdmin = session.role === 'ADMIN'
 
   return (
     <div className="page">
@@ -83,7 +93,7 @@ function App() {
           activeSection={activeOperatorSection}
           onSelectSection={setActiveOperatorSection}
           onProfileAction={handleProfileAction}
-          userLabel="Оператор#2"
+          userLabel={session.name}
           navItems={operatorNavItems}
           profileItems={[
             { id: 'settings', label: 'Настройки' },

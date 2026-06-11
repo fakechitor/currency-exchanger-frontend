@@ -1,47 +1,62 @@
 import { useState } from 'react'
+import { login } from '../../api/client.js'
 
 export function LoginPage({ onLogin }) {
-  const [login, setLogin] = useState('')
+  const [loginValue, setLoginValue] = useState('')
   const [password, setPassword] = useState('')
-  const [role, setRole] = useState('operator')
+  const [error, setError] = useState('')
+  const [loading, setLoading] = useState(false)
 
-  const handleSubmit = (event) => {
+  const handleSubmit = async (event) => {
     event.preventDefault()
-    if (!login.trim() || !password.trim()) return
+    if (!loginValue.trim() || !password.trim()) return
 
-    onLogin({
-      login: login.trim(),
-      role,
-    })
+    setLoading(true)
+    setError('')
+
+    try {
+      const data = await login(loginValue.trim(), password)
+      onLogin({ login: data.name, role: data.role, name: data.name })
+    } catch {
+      setError('Неверный логин или пароль')
+    } finally {
+      setLoading(false)
+    }
   }
 
   return (
     <div className="login-page">
       <section className="login-card">
         <h1>Вход в систему</h1>
-        <p>Выберите роль и выполните вход для открытия рабочей главной страницы.</p>
+        <p>Введите логин и пароль для входа в систему.</p>
 
         <form className="login-form" onSubmit={handleSubmit}>
           <div className="field">
             <label htmlFor="login">Логин</label>
-            <input id="login" type="text" value={login} onChange={(event) => setLogin(event.target.value)} />
+            <input
+              id="login"
+              type="text"
+              value={loginValue}
+              onChange={(event) => setLoginValue(event.target.value)}
+              disabled={loading}
+            />
           </div>
 
           <div className="field">
             <label htmlFor="password">Пароль</label>
-            <input id="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} />
+            <input
+              id="password"
+              type="password"
+              value={password}
+              onChange={(event) => setPassword(event.target.value)}
+              disabled={loading}
+            />
           </div>
 
-          <div className="field">
-            <label htmlFor="role">Роль</label>
-            <select id="role" value={role} onChange={(event) => setRole(event.target.value)}>
-              <option value="operator">Оператор</option>
-              <option value="admin">Администратор</option>
-            </select>
-          </div>
+          {error && <p className="status status--danger">{error}</p>}
 
-          <button type="submit" className="button button--primary">
-            Войти
+          <button type="submit" className="button button--primary" disabled={loading}>
+            {loading ? 'Вход...' : 'Войти'}
           </button>
         </form>
       </section>
