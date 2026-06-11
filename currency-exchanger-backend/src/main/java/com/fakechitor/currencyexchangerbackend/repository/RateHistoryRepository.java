@@ -8,4 +8,6 @@ import java.util.List;
 public interface RateHistoryRepository extends JpaRepository<RateHistory, Long> {
 
     List<RateHistory> findAllByCurrencyCodeOrderByChangedAtDesc(String currencyCode);
+
+    void deleteAllByCurrencyCode(String currencyCode);
 }

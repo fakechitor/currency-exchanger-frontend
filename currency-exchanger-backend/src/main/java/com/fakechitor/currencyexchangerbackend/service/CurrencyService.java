@@ -47,10 +47,12 @@ public class CurrencyService {
 
     @Transactional
     public void delete(String code) {
-        if (!currencyRepository.existsByCode(code.toUpperCase())) {
+        String upperCode = code.toUpperCase();
+        if (!currencyRepository.existsByCode(upperCode)) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Currency not found: " + code);
         }
-        currencyRepository.deleteById(code.toUpperCase());
+        rateHistoryRepository.deleteAllByCurrencyCode(upperCode);
+        currencyRepository.deleteById(upperCode);
     }
 
     @Transactional
