@@ -1,0 +1,37 @@
+databaseChangeLog:
+  - changeSet:
+      id: 003-create-rate-history
+      author: fakechitor
+      changes:
+        - createTable:
+            tableName: rate_history
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: currency_code
+                  type: VARCHAR(10)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_rate_history_currency
+                    references: currencies(code)
+              - column:
+                  name: buy_rate
+                  type: DECIMAL(10, 4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: sell_rate
+                  type: DECIMAL(10, 4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: changed_at
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false

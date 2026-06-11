@@ -1,0 +1,63 @@
+databaseChangeLog:
+  - changeSet:
+      id: 005-create-operations
+      author: fakechitor
+      changes:
+        - createTable:
+            tableName: operations
+            columns:
+              - column:
+                  name: id
+                  type: BIGINT
+                  autoIncrement: true
+                  constraints:
+                    primaryKey: true
+                    nullable: false
+              - column:
+                  name: client_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_operations_client
+                    references: clients(id)
+              - column:
+                  name: currency_code
+                  type: VARCHAR(10)
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_operations_currency
+                    references: currencies(code)
+              - column:
+                  name: operator_id
+                  type: BIGINT
+                  constraints:
+                    nullable: false
+                    foreignKeyName: fk_operations_operator
+                    references: users(id)
+              - column:
+                  name: type
+                  type: VARCHAR(10)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: amount
+                  type: DECIMAL(15, 4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: rate
+                  type: DECIMAL(10, 4)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: total_rub
+                  type: DECIMAL(15, 2)
+                  constraints:
+                    nullable: false
+              - column:
+                  name: date_time
+                  type: TIMESTAMP
+                  constraints:
+                    nullable: false
+        - sql:
+            sql: ALTER TABLE operations ADD CONSTRAINT operations_type_check CHECK (type IN ('BUY', 'SELL'))
